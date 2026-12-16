@@ -1,4 +1,4 @@
-# Geocodifica indirizzi (ANNCSU) v1
+# Geocodifica indirizzi (ANNCSU)
 
 Algoritmo di Processing per QGIS (`geocodifica_anncsu.py`) che assegna le coordinate
 a una tabella di indirizzi cercandoli nel database dei numeri civici **ANNCSU**
