@@ -1,6 +1,6 @@
-# Estrai civici – Manuale tecnico
+# Normalizza Civici – Manuale tecnico
 
-Manuale per chi deve modificare `estrai_civici.py`. Descrive l'architettura, l'ordine delle
+Manuale per chi deve modificare `normalizza_civici.py`. Descrive l'architettura, l'ordine delle
 regole e la logica di ogni funzione. Per l'uso dello strumento vedi `README.md`.
 
 ---
@@ -13,7 +13,7 @@ Un unico file, tre livelli. Ognuno usa solo quelli sopra di sé nella tabella.
 |---|---|---|
 | 1. Lettura dei testi | `testo`, `chiave`, `leggi_civico`, `scrivi_civico`, `numero_nel_nome`, `leggi_via`, `sospetti` | no |
 | 2. Regole per record | `normalizza(via, civico)` | no |
-| 3. Algoritmo Processing | `EstraiCivici` | sì |
+| 3. Algoritmo Processing | `NormalizzaCivici` | sì |
 
 Usa solo `re` e `unicodedata`, oltre a QGIS. Non usa il database ANNCSU.
 
@@ -93,7 +93,7 @@ una riga a `CAMPI`**, per esempio `("c_interno", "interno", QVariant.String, 20)
 
 ### 4.1 Lettura del civico (`leggi_civico`)
 
-1. toglie `n.`, `civ.` ecc.;
+1. legge `\` come `/` (`5\7` = `5/7`) e toglie `n.`, `civ.` ecc.;
 2. se inizia con SNC → `snc`;
 3. altrimenti prende le cifre iniziali. Se il testo non inizia con una cifra (`B2`), prende
    il primo numero e mette tutto in `resto`;
@@ -114,7 +114,7 @@ funzione.
 |---|---|---|
 | 0 | Toglie virgole e lo `0` finale; via vuota o solo `0` → via mancante | `Trieste 0` |
 | 1 | `n.` + numero | `Piazza Del popolo n. 14` |
-| 2 | SNC | `Contrada Garifoli /SNC` |
+| 2 | SNC, anche dopo `/` o `\` | `Contrada Garifoli /SNC` |
 | 3 | Numero in fondo | `VIA RAIALE, 110 BIS` |
 
 Nel passo 3 prova i numeri **da sinistra** e si ferma al primo dopo il quale tutto è
@@ -129,7 +129,9 @@ riconosciuto (`resto` vuoto). Per questo `Via 25 Aprile 3/A` dà 3/A: dopo il 25
 | `sovrano` | dopo Emanuele, Umberto… entro l'ordinale massimo, non dopo SAN | civico, dubbio | il secondo è il civico |
 | nessuno | – | civico | `primo/secondo`, dubbio |
 
-Con una barra o un trattino (`12/3`) i due numeri sono sempre un civico solo.
+Con una barra (`12/3`, `12\3`) o un trattino i due numeri sono sempre un civico solo.
+
+Tra la via e il civico `\` vale come `/` in tutti i passi.
 
 ### 4.3 Scelta della fonte (`normalizza`)
 
@@ -186,11 +188,11 @@ scelto. Si calcola sui valori **normalizzati**.
 `_campo_sigla` e `_valore_sigla` traducono la sigla nel nome del campo e ne uniformano il
 valore.
 
-### `EstraiCivici`
+### `NormalizzaCivici`
 
 | Metodo | Ruolo |
 |---|---|
-| `name`, `displayName`, `group`, `groupId`, `createInstance` | Identità. `name()` (`estrai_civici`) è l'id usato dai modelli: non cambiarlo. |
+| `name`, `displayName`, `group`, `groupId`, `createInstance` | Identità. `name()` (`normalizza_civici`) è l'id usato dai modelli: non cambiarlo. |
 | `shortHelpString` | Testo di aiuto del dialogo (HTML). |
 | `initAlgorithm` | Parametri: `INPUT`, `CAMPO_VIA`, `CAMPO_CIVICO`, `RAGGRUPPA`, `CAMPI_GRUPPO`, `CAMPO_SOMMA`, `VALORE_VUOTI`, `OUTPUT`. |
 | `processAlgorithm` | Vedi §1. Si ferma con un errore se il campo da sommare è anche tra gli attributi di raggruppamento. |
@@ -230,8 +232,8 @@ for m in ["qgis", "qgis.core", "qgis.PyQt", "qgis.PyQt.QtCore"]:
     sys.modules[m] = Mod(m)
 
 g = {"__name__": "test"}
-exec(compile(open("estrai_civici.py", encoding="utf-8").read(),
-             "estrai_civici.py", "exec"), g)
+exec(compile(open("normalizza_civici.py", encoding="utf-8").read(),
+             "normalizza_civici.py", "exec"), g)
 
 print(g["normalizza"]("VIA RAIALE, 110 BIS", None))
 ```
@@ -244,6 +246,14 @@ Casi da riprovare dopo ogni modifica (oltre agli esempi del `README.md`):
 | X | 8/BIS i 1 | X | 8/BIS | CORRETTO |
 | X | 8 i C | X | 8 | CORRETTO |
 | X | 40/I | X | 40/I | OK |
+| X | 5\A | X | 5/A | CORRETTO |
+| X | 5\7 | X | 5/7 | DA_VERIFICARE |
+| Via Roma 5\A | | Via Roma | 5/A | CORRETTO |
+| Via Roma \snc | | Via Roma | SNC | SNC |
+| Via Roma \5 | | Via Roma | 5 | CORRETTO |
+| Via Roma \ 5 | | Via Roma | 5 | CORRETTO |
+| Via Roma \n. 5 | | Via Roma | 5 | CORRETTO |
+| via emanuele 2\3 | | via emanuele | 2/3 | DA_VERIFICARE |
 | X | 29INT2 | X | 29 | CORRETTO |
 | X | 0SNC | X | SNC | SNC |
 | X | 134TRA | X | 134 | DA_VERIFICARE |

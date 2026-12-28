@@ -5,13 +5,13 @@ Due algoritmi di Processing per lavorare con gli indirizzi. In QGIS si trovano i
 
 | Algoritmo | File | A cosa serve |
 |---|---|---|
-| **Estrai civici** | `estrai_civici.py` | Pulisce i numeri civici: li separa da scala, piano e interno, o li ricava dalla via. |
+| **Normalizza Civici** | `normalizza_civici.py` | Pulisce i numeri civici: li separa da scala, piano e interno, o li ricava dalla via. |
 | **Geocodifica indirizzi con DatabaseANNCSU** | `geocodifica_anncsu.py` | Trasforma via, civico e comune in punti sulla mappa, usando i civici ANNCSU. |
 
 Si possono usare da soli o in sequenza: prima si puliscono i civici, poi si geocodifica.
 
 ```
-elenco indirizzi  →  Estrai civici  →  controllo DA_VERIFICARE  →  Geocodifica  →  punti
+elenco indirizzi  →  Normalizza Civici  →  controllo DA_VERIFICARE  →  Geocodifica  →  punti
 ```
 
 **Contenuto della cartella**
@@ -19,8 +19,8 @@ elenco indirizzi  →  Estrai civici  →  controllo DA_VERIFICARE  →  Geocodi
 ```
 Civici/
 ├── README.md                                 questo file
-├── estrai_civici.py
-├── Estrai civici – Manuale tecnico.md        per chi modifica lo script
+├── normalizza_civici.py
+├── Normalizza Civici – Manuale tecnico.md    per chi modifica lo script
 ├── geocodifica_anncsu.py
 ├── Geocodifica ANNCSU – Manuale tecnico.md   per chi modifica lo script
 └── anncsu_dati/
@@ -28,14 +28,14 @@ Civici/
     └── icona_anncsu.svg
 ```
 
-`anncsu_dati` deve restare accanto a `geocodifica_anncsu.py`. "Estrai civici" non usa il
+`anncsu_dati` deve restare accanto a `geocodifica_anncsu.py`. "Normalizza Civici" non usa il
 database.
 
 ---
 
 ## 1. Uso in sequenza
 
-1. Lancia **Estrai civici** sull'elenco degli indirizzi.
+1. Lancia **Normalizza Civici** sull'elenco degli indirizzi.
 2. Apri la tabella in uscita, filtra `c_civ_esito = 'DA_VERIFICARE'` e correggi dove serve
    `c_via_norm` e `c_civico_norm`.
 3. Lancia **Geocodifica** sul risultato, scegliendo:
@@ -50,7 +50,7 @@ database.
 
 ---
 
-## 2. Estrai civici
+## 2. Normalizza Civici
 
 Il layer di partenza non viene modificato: il risultato è un nuovo layer con tutti i campi
 originali più quattro campi nuovi (cinque se si raggruppa).
@@ -233,7 +233,7 @@ I punti diminuiscono se la via è stata trovata in modo approssimato (−5 nome 
 | Gli script non compaiono in QGIS | Chiudi QGIS, lancia "Aggiorna script QGIS" dal Desktop, riapri. |
 | "Database dei civici non trovato" | Manca `anncsu_dati/db_civici_anncsu.sqlite` accanto allo script. Chiudi QGIS e lancia "Aggiorna script QGIS". |
 | "Il campo … non puo' essere sia da sommare sia di raggruppamento" | Togli il campo da sommare dagli altri attributi. |
-| Un vecchio modello non trova più un campo di Estrai civici | I campi in uscita sono ora solo quelli che iniziano con `c_`. |
+| Un vecchio modello non trova più un campo di Normalizza Civici | I campi in uscita sono ora solo quelli che iniziano con `c_`. |
 
 ## 5. Aggiornamento dei dati
 

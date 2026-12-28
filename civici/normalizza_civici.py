@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Estrai civici: normalizza il numero civico di un elenco di indirizzi.
+Normalizza Civici: normalizza il numero civico di un elenco di indirizzi.
 
 - toglie dal civico scala, piano e interno ('14 i 02' -> civico 14, interno 2);
 - scrive l'esponente sempre come civico/esponente ('71A' -> '71/A');
@@ -11,8 +11,7 @@ Il layer di input non viene modificato.
 COM'E' FATTO
   1. lettura dei testi   leggi_civico (campo civico), leggi_via (civico in fondo alla via)
   2. regole per record   normalizza: sceglie tra civico e via, scrive note ed esito
-  3. algoritmo QGIS      EstraiCivici: parametri, campi in uscita, raggruppamento
-Le parti 1 e 2 non usano QGIS e si provano da sole (vedi il manuale tecnico).
+  3. algoritmo QGIS      NormalizzaCivici: parametri, campi in uscita, raggruppamento
 
 DOVE INTERVENIRE
   altra sigla per scala, piano o interno     _SIGLA e _SIGLA_APERTA (conta la prima lettera)
@@ -51,7 +50,13 @@ ORDINE_ESITI = [OK, SNC, VUOTO, CORRETTO, VERIFICA]
 # FUNZIONI SUI TESTI (senza QGIS)
 # ===========================================================================
 def testo(valore):
-    """Valore di un campo -> testo con spazi compattati; NULL / None -> ''."""
+    """
+    Valore di un campo -> testo con spazi compattati; NULL / None -> ''.
+
+        testo(' Via   Roma ') -> 'Via Roma'
+        testo(12.0) -> '12'
+        testo(None) -> ''
+    """
     if valore is None:
         return ""
     # campo numerico: 12.0 -> 12
@@ -62,7 +67,13 @@ def testo(valore):
 
 
 def chiave(s):
-    """Forma per i confronti: maiuscolo, senza accenti ne' punteggiatura."""
+    """
+    Forma per i confronti: maiuscolo, senza accenti ne' punteggiatura.
+
+        chiave("Localita' Colle") -> 'LOCALITA COLLE'
+        chiave('Località Colle') -> 'LOCALITA COLLE'
+        chiave('V.le Europa') -> 'V LE EUROPA'
+    """
     # NFKD separa la lettera dal suo accento; poi gli accenti si scartano
     s = unicodedata.normalize("NFKD", s)
     s = "".join(c for c in s if not unicodedata.combining(c)).upper()
@@ -105,12 +116,22 @@ def _campo_sigla(sigla):
     """
     'INT' -> 'interno': conta solo la prima lettera della sigla. Una sigla nuova che
     inizia con S, P o I (es. 'PAL') va quindi controllata prima, per intero.
+
+        _campo_sigla('sc') -> 'scala'
+        _campo_sigla('p') -> 'piano'
     """
     return {"S": "scala", "P": "piano", "I": "interno"}[sigla[0].upper()]
 
 
 def _valore_sigla(campo, v):
-    """Uniforma il valore di una sigla: '02' -> '2'; piano 'TERR' -> 'T'."""
+    """
+    Uniforma il valore di una sigla.
+
+        _valore_sigla('interno', '02') -> '2'
+        _valore_sigla('interno', '0') -> ''
+        _valore_sigla('piano', '0') -> 'T'
+        _valore_sigla('piano', 'terr') -> 'T'
+    """
     v = v.upper()
     if v.isdigit():
         v = str(int(v))
@@ -124,12 +145,22 @@ def leggi_civico(s):
     """
     Scompone un civico: dizionario con num, esp, scala, piano, interno, snc,
     due_numeri, aperta (sigla rimasta senza valore), resto (testo non riconosciuto).
+
+    Esempi (sono indicati solo i valori presenti):
+        leggi_civico('71A') -> dict(num=71, esp='A')
+        leggi_civico('14 i 02') -> dict(num=14, interno='2')
+        leggi_civico('16 p TERR i 2') -> dict(num=16, piano='T', interno='2')
+        leggi_civico('11/1') -> dict(num=11, esp='1', due_numeri=True)
+        leggi_civico('snc') -> dict(snc=True)
+        leggi_civico('12 i.') -> dict(num=12, aperta='interno')
+        leggi_civico('134TRA') -> dict(num=134, resto='TRA')
     """
     r = dict(num=None, esp="", scala="", piano="", interno="", snc=False,
              due_numeri=False, aperta="", resto="")
     # pos (piu' avanti) = punto di s fino a cui il testo e' stato riconosciuto:
     # ogni passaggio riparte da li' e lo sposta in avanti
-    s = _PREFISSO_N.sub("", s.strip())
+    # '\' vale come '/': '5\7' -> '5/7'
+    s = _PREFISSO_N.sub("", s.replace("\\", "/").strip())
     if not s:
         return r
     # A. senza numero
@@ -139,14 +170,16 @@ def leggi_civico(s):
         pos = m.end()
     else:
         # B. numero: le cifre iniziali ('0' diventa None = senza numero)
-        s = s.lstrip("/ ")
-        m = _NUMERO.match(s)
+        s = s.lstrip("/ ") #elimina / e spazi iniziali: ' / 12' -> '12'
+        # cerca il numero all'inizio e crea oggetto m
+        m = _NUMERO.match(s) 
         if not m:
             # 'B2': nessun numero all'inizio, si prende il primo che si trova
             m = _NUMERO.search(s)
             r["resto"] = s
             if m:
-                r["num"] = int(m.group(1)) or None
+                #m.group(1) = primo gruppo catturato, cioe' il numero trovato
+                r["num"] = int(m.group(1)) or None 
             return r
         r["num"] = int(m.group(1)) or None
         r["snc"] = r["num"] is None
@@ -188,13 +221,25 @@ def leggi_civico(s):
 
 
 def scrivi_civico(num, esp):
-    """(12, 'A') -> '12/A';  (12, '') -> '12'."""
+    """
+    Numero ed esponente -> civico da scrivere in uscita.
+
+        scrivi_civico(12, 'A') -> '12/A'
+        scrivi_civico(12, '') -> '12'
+    """
     return f"{num}/{esp}" if esp else str(num)
 
 
 # --- controlli sui valori sospetti ------------------------------------------
 def sospetti(via, num):
-    """Note sui valori riconosciuti ma poco plausibili."""
+    """
+    Note sui valori riconosciuti ma poco plausibili (elenco vuoto = tutto a posto).
+
+        sospetti('Via Roma', 12) -> []
+        sospetti('Via Roma', 12345) -> ['civico 12345 troppo grande']
+        sospetti('VIA LAGO 39 psnc', 18) -> ["nella via resta '39 PSNC'"]
+        sospetti('Strada Statale 602', 602) -> ["il civico e' uguale al numero della strada"]
+    """
     note = []
     k = chiave(via)
     if num and num > 9999:
@@ -226,7 +271,7 @@ _SOLO_TIPO = re.compile(
 # 'map 3' = mappale; 'Ragazzi del 99' = anno di nascita
 _NUMERATO = re.compile(r"(?:^| )(?:KM|TRAVERSA|TRAV|LOTTO|MAP|MAPPALE|RAGAZZI DEL)$")
 # 'VIA DI SOTTO, 100 esp' con l'esponente nel campo civico
-_VIA_ESP = re.compile(r"^(.*?\S)[\s,/]+(\d+)\s*ESP\.?$", re.I)
+_VIA_ESP = re.compile(r"^(.*?\S)[\s,/\\]+(\d+)\s*ESP\.?$", re.I)
 # sovrani e papi -> ordinale massimo
 _ORDINALI = {"EMANUELE": 3, "UMBERTO": 2, "PAOLO": 6, "GIOVANNI": 23, "PIO": 12,
              "LEONE": 14, "GREGORIO": 16, "BENEDETTO": 16, "FEDERICO": 2, "CARLO": 5}
@@ -236,6 +281,14 @@ def numero_nel_nome(prefisso, n):
     """
     Il numero n dopo 'prefisso' fa parte del nome della via? Restituisce il motivo:
     'strada', 'anno', 'nome', 'sovrano' (possibile, non certo) oppure ''.
+
+        numero_nel_nome('SP', 539) -> 'strada'
+        numero_nel_nome('viale 7 giugno', 1981) -> 'anno'
+        numero_nel_nome('Contrada', 5) -> 'nome'
+        numero_nel_nome('via emanuele', 2) -> 'sovrano'
+        numero_nel_nome('via emanuele', 40) -> ''
+        numero_nel_nome('Via San Giovanni', 12) -> ''
+        numero_nel_nome('Via Roma', 12) -> ''
     """
     k = chiave(prefisso)
     if _STRADA.search(k):
@@ -256,6 +309,14 @@ def numero_nel_nome(prefisso, n):
 def leggi_via(via):
     """
     Separa la via dal civico in fondo: (via pulita, civico letto o None, note, dubbio).
+
+    Esempi (del civico sono indicati solo i valori presenti):
+        leggi_via('VIA RAIALE, 110 BIS') -> ('VIA RAIALE', dict(num=110, esp='BIS'), [], False)
+        leggi_via('Piazza Roma n. 14') -> ('Piazza Roma', dict(num=14), [], False)
+        leggi_via('Via Roma /SNC') -> ('Via Roma', dict(snc=True), [], False)
+        leggi_via('Via 25 Aprile 3') -> ('Via 25 Aprile', dict(num=3), [], False)
+        leggi_via('via emanuele 2 34') -> ('via emanuele 2', dict(num=34), [], False)
+        leggi_via('SP 539') -> ('SP 539', None, [], False)
     """
     via = via.strip(" ,;")
     # '0' superfluo in fondo: 'Trieste 0'
@@ -263,21 +324,21 @@ def leggi_via(via):
     if not chiave(via).strip("0 "):
         return "", None, [], False
 
-    # 1. 'n. 14' oppure '/SNC': il punto di separazione e' certo
-    for m in re.finditer(r"[\s,/]+(?=(?:N\s*[.°º]|NUM\.?|NR\.?|CIV\.?|N\s)\s*\d)", via, re.I):
+    # 1. 'n. 14' oppure '/SNC' ('\SNC'): il punto di separazione e' certo
+    for m in re.finditer(r"[\s,/\\]+(?=(?:N\s*[.°º]|NUM\.?|NR\.?|CIV\.?|N\s)\s*\d)", via, re.I):
         c = leggi_civico(via[m.end():])
         if not c["resto"]:
-            return via[:m.start()].strip(" ,/"), c, [], c["due_numeri"]
-    m = re.search(r"(?:^|[\s,/]+)(?=" + _SNC + r"(?![A-Z0-9]))", via, re.I)
+            return via[:m.start()].strip(" ,/\\"), c, [], c["due_numeri"]
+    m = re.search(r"(?:^|[\s,/\\]+)(?=" + _SNC + r"(?![A-Z0-9]))", via, re.I)
     if m:
         c = leggi_civico(via[m.end():])
         if not c["resto"]:
-            nome = via[:m.start()].strip(" ,/")
+            nome = via[:m.start()].strip(" ,/\\")
             return ("" if nome == "0" else nome), c, [], False
 
     # 2. numero in fondo: il primo da sinistra dopo il quale tutto e' riconosciuto
-    for m in re.finditer(r"[\s,/]+(?=\d)", via):
-        nome, coda = via[:m.start()].strip(" ,/"), via[m.end():]
+    for m in re.finditer(r"[\s,/\\]+(?=\d)", via):
+        nome, coda = via[:m.start()].strip(" ,/\\"), via[m.end():]
         # la parte finale deve essere capita per intero, altrimenti si prova col numero dopo:
         # '25 Aprile 3' lascia 'Aprile', poi '3' va bene
         c = leggi_civico(coda)
@@ -288,8 +349,8 @@ def leggi_via(via):
         motivo = numero_nel_nome(nome, n)
         if c["due_numeri"]:
             # 'via emanuele 2 34': il primo numero e' del nome, il civico e' il secondo.
-            # Con la barra ('via roma 12/3') i due numeri sono un civico solo.
-            barra = re.match(r"\d+\s*[/\-]", coda)
+            # Con la barra ('via roma 12/3' o '12\3') i due numeri sono un civico solo.
+            barra = re.match(r"\d+\s*[/\\\-]", coda)
             if not barra and motivo:
                 resto = coda[_NUMERO.match(coda).end():].strip(" ,")
                 return f"{nome} {n}", leggi_civico(resto), [], False
@@ -308,7 +369,17 @@ def leggi_via(via):
 
 
 def normalizza(via_in, civico_in):
-    """Regole complete per un record: dizionario con i valori dei campi in uscita."""
+    """
+    Regole complete per un record: dizionario con i valori dei campi in uscita.
+
+    Esempi (sono indicati solo via_norm, civico, civ_esito):
+        normalizza('Via Roma', '12') -> ('Via Roma', '12', OK)
+        normalizza('Via Roma', '14 i 02') -> ('Via Roma', '14', CORRETTO)
+        normalizza('VIA RAIALE, 110 BIS', None) -> ('VIA RAIALE', '110/BIS', CORRETTO)
+        normalizza('Via Roma', 'snc') -> ('Via Roma', 'SNC', SNC)
+        normalizza('Via Roma', None) -> ('Via Roma', None, VUOTO)
+        normalizza('Via Roma 12', '15') -> ('Via Roma 12', '15', VERIFICA)
+    """
     # via_txt, civ_txt = testi originali;  via = via pulita
     # dv = civico letto dalla via (None se non c'e');  c = civico scelto (all'inizio il campo)
     # dubbio = True porta a DA_VERIFICARE
@@ -321,7 +392,7 @@ def normalizza(via_in, civico_in):
     # --- 1. da dove viene il civico: vale il PRIMO caso che si verifica, l'ordine conta ---
     if m_esp and re.fullmatch(r"\d+|[A-Z]|BIS|TER", civ_txt, re.I):
         # 'VIALE KENNEDY 103 esp' + '3' -> 103/3: il campo civico contiene l'esponente
-        via, fonte = m_esp.group(1).strip(" ,/"), "VIA"
+        via, fonte = m_esp.group(1).strip(" ,/\\"), "VIA"
         c = leggi_civico(f"{m_esp.group(2)}/{civ_txt}")
         note.append(f"numero letto dalla via, esponente '{civ_txt}' dal campo civico")
     elif dv and dv["num"] and re.match(r"[A-Z]", civ_txt, re.I) and c["num"]:
@@ -422,7 +493,7 @@ CAMPI = [
 CAMPO_CONTEGGIO = ("c_n_record", QVariant.Int, 0)
 
 
-class EstraiCivici(QgsProcessingAlgorithm):
+class NormalizzaCivici(QgsProcessingAlgorithm):
     # nomi interni dei parametri: usati da modelli e script, meglio non cambiarli
     INPUT = "INPUT"
     CAMPO_VIA = "CAMPO_VIA"
@@ -433,14 +504,14 @@ class EstraiCivici(QgsProcessingAlgorithm):
     VALORE_VUOTI = "VALORE_VUOTI"
     OUTPUT = "OUTPUT"
 
-    # name = id dell'algoritmo (script:estrai_civici): non cambiarlo, i modelli lo usano.
+    # name = id dell'algoritmo (script:normalizza_civici): non cambiarlo, i modelli lo usano.
     # displayName e group sono i testi visibili; groupId deve essere uguale negli script
     # dello stesso gruppo (vedi geocodifica_anncsu.py).
     def name(self):
-        return "estrai_civici"
+        return "normalizza_civici"
 
     def displayName(self):
-        return "Estrai civici"
+        return "Normalizza Civici"
 
     def group(self):
         return "CIVICI"
@@ -449,7 +520,7 @@ class EstraiCivici(QgsProcessingAlgorithm):
         return "civici"
 
     def createInstance(self):
-        return EstraiCivici()
+        return NormalizzaCivici()
 
     # testo di aiuto a destra del dialogo (HTML): aggiornarlo insieme ai parametri
     def shortHelpString(self):

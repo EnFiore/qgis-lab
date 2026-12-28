@@ -4,8 +4,8 @@ Manuale per chi deve modificare `geocodifica_anncsu.py`. Descrive l'architettura
 flusso delle chiamate e la logica di ogni funzione. Per l'uso dello strumento vedi
 `README.md`, comune a tutti gli script della cartella `Civici`.
 
-In QGIS l'algoritmo è nel gruppo **CIVICI**, insieme a "Estrai civici", che può preparare i
-campi via e civico (vedi [§9](#9-uso-dopo-estrai-civici)).
+In QGIS l'algoritmo è nel gruppo **CIVICI**, insieme a "Normalizza Civici", che può preparare i
+campi via e civico (vedi [§9](#9-uso-dopo-normalizza-civici)).
 
 ---
 
@@ -599,9 +599,9 @@ Casi di prova utili, verificati il 23/12/2026 sul database del 21/12/2026 (5.509
 
 ---
 
-## 9. Uso dopo "Estrai civici"
+## 9. Uso dopo "Normalizza Civici"
 
-`estrai_civici.py` produce `c_via_norm` e `c_civico_norm`, da usare come campo via e campo
+`normalizza_civici.py` produce `c_via_norm` e `c_civico_norm`, da usare come campo via e campo
 civico. I due script sono indipendenti: nessuno importa l'altro.
 
 | Valore di `c_civico_norm` | Risultato di `separa_civico` |
